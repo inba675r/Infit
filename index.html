@@ -1,0 +1,409 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>INFIT</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%237C3AED'/%3E%3Cpath d='M27 5L12 27h10l-3 16 17-24H26z' fill='white'/%3E%3C/svg%3E">
+<meta name="claude:search" content="INFIT: a dragon companion fitness app with animated exercise guides and a progress journal. A gamified workout tracker prototype. Log bodyweight sets with a rest timer, earn XP and streaks, check muscle recovery, compare on a leaderboard and view progress charts. Dark RPG-style fitness app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>window.react=React</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide-react@0.383.0/dist/umd/lucide-react.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body{margin:0;background:#0D0F14;color:#EEF1F7;font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+@keyframes pop{50%{transform:scale(1.3)}}.pop{animation:pop .3s}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}}
+#print{display:none}
+@media print{#root{display:none}#print{display:block}body{background:#fff;color:#000}}
+h1,h2,h3,summary,.brand{font-family:'Baloo 2',Nunito,sans-serif;letter-spacing:.3px}
+body{background:radial-gradient(circle at 10% 0,#3b1d6e 0,transparent 45%),radial-gradient(circle at 100% 30%,#0e4a63 0,transparent 40%),#0D0F14;background-attachment:fixed;font-family:Nunito,system-ui,sans-serif}
+.brand{font-weight:800;background:linear-gradient(90deg,#FFB300,#FF3D71,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.quote{background:linear-gradient(90deg,#7C3AED,#DB2777,#EA580C);color:#fff}
+section{box-shadow:0 8px 24px #0006;border-color:#ffffff1f!important}
+button{transition:transform .12s}button:active{transform:scale(.96)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}section,details{animation:rise .45s ease both}
+@keyframes shift{50%{background-position:100% 0}}.quote{background-size:200% 100%;animation:shift 6s infinite}
+@keyframes float{50%{transform:translateY(-4px) rotate(4deg)}}header svg{animation:float 3s infinite}
+.boom{position:fixed;inset:0;pointer-events:none;z-index:50}.boom span{position:absolute;bottom:0;font-size:2rem;opacity:0;animation:fly 1.3s ease-out}
+@keyframes fly{10%{opacity:1}to{transform:translateY(-70vh) rotate(360deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(min-width:1024px){
+body{font-size:17px}
+#root>div{max-width:1100px;padding:24px 24px 40px 220px}
+#root nav{top:0;right:auto;width:196px;border-right:1px solid #252A37}
+#root nav{flex-direction:column;justify-content:flex-start;overflow-y:auto}
+#root nav button{flex:none;max-width:none;width:100%;height:56px}
+}
+</style>
+<div id="root">Loading…</div><div id="print"></div>
+<script type="text/babel" data-presets="react">
+const {useState,useEffect}=React, L=LucideReact;
+const EX=[['Pull-Ups',2,5,10,6],['Bodyweight Squats',2,10,20,15],['Push-Ups',2,8,15,11],['Inverted Rows',2,8,15,10],['Glute Bridges',2,12,20,16],['Dips',2,5,10,6]].map(([n,sets,lo,hi,prev])=>({n,sets,lo,hi,prev}));
+const DAY=864e5, now=Date.now();
+const seed=()=>({xp:0,streak:0,last:now,rec:{at:now,v:{Chest:100,Back:100,Legs:100,Shoulders:100,Arms:100}},history:[]});
+const monday=()=>{const d=new Date();d.setHours(0,0,0,0);return d-((d.getDay()+6)%7)*DAY};
+const weekXp=d=>d.history.filter(h=>h.t>=monday()).reduce((a,h)=>a+h.xp,0);
+const board=d=>[{n:'Maya',xp:760,s:21,w:'Pull day, 8 sets'},{n:'Jon',xp:540,s:9,w:'5 km run + core'},{n:'Priya',xp:390,s:15,w:'Full body, 11 sets'},{n:'Sam',xp:180,s:3,w:'Push day, 6 sets'},{n:'You',xp:weekXp(d),s:d.streak,w:'Full body routine'}].sort((a,b)=>b.xp-a.xp);
+const rank=d=>board(d).findIndex(p=>p.n==='You')+1;
+const recovery=d=>Object.entries(d.rec.v).map(([m,v])=>[m,Math.min(100,Math.round(v+(Date.now()-d.rec.at)/36e5*1.5))]);
+const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+const Card=({children,className=''})=><section className={'bg-[#161A23] border border-[#252A37] rounded-2xl p-4 '+className}>{children}</section>;
+const Btn=({children,className='',...p})=><button {...p} className={'min-h-[48px] rounded-xl px-4 font-semibold focus-visible:outline outline-2 outline-white '+className}>{children}</button>;
+const cta='w-full bg-gradient-to-r from-amber-400 to-pink-500 text-black';
+
+const key=t=>new Date(t).toLocaleDateString('en-CA'), at=k=>new Date(k+'T12:00');
+const weekOf=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return +d};
+
+const HAB=['⏰ Wake early','💪 Workout / run','📘 Learn new','🥗 Eat well','📖 Read 5 pages','🌱 Self growth','😴 Sleep 7–9h','🧘 Meditate (Wed, Fri)','🎨 Draw (Thu, Sun)'];
+const HC=['#E53935','#FB8C00','#FDD835','#43A047','#00ACC1','#1E88E5','#8E24AA','#D81B60','#A1887F'];
+const LONG=[25,28,30,26,32,35,38,32,40,42,45,38,48,52,45,58,62,50,68,75,60,80,88,70,95,105,80,110,120,90,125,135,145,115,155,175,130,210,140,100,70,0,0,30,35,40,35,45,50,40,50,45];
+const START='2026-12-27', END='2027-12-26';
+function task(k){return SU[SR[dayOf(k)]][1];const day=at(k),w=k===START?0:Math.floor((day-at('2026-12-28'))/DAY/7+.01)+1,i=day.getDay();
+  if(!w)return '🚶 Start! Walk 20 min';
+  if(w===42&&i===0)return '🏁 Race day: full only if ready, else half';
+  if(w===42&&i===6)return '😴 Rest before race';
+  if(w===43)return '🤸 Recovery: gentle walk and stretch';
+  if(i===1)return '💪 Strength A';if(i===6)return '💪 Strength B';if(i===3)return '🤸 Stretch 25 min';if(i===5)return '😴 Full rest';
+  const run=w<4?'run 1 / walk 2 min':w<7?'run 2 / walk 2 min':w<10?'run 3 / walk 1.5 min':w<13?'run 5 / walk 1 min':w<19?'run 8–10 / walk 1 min':'talking pace';
+  const easy=w<4?20:w<7?25:w<14?30:w<19?35:w<25?40:w<32?45:w<40?50:w<43?30:35;
+  if(i===0)return w===38?'🛣️ Up to 210 min, only if pain-free and rested':`🛣️ Long run ${LONG[w-1]} min: ${run}`;
+  return `🏃 Easy run ${easy} min: ${run}`}
+const count=(t,k)=>[0,1,2,3,4,5,6].filter(i=>t[k]?.[i]).length;
+function Today({d,setD}){const now=key(Date.now()),first=now<START?START:now>END?END:now,[k,setK]=useState(first),t=d.ticks||{};
+  const move=n=>{const x=at(k);x.setDate(x.getDate()+n);const v=key(x);if(v>=START&&v<=END)setK(v)};
+  const flip=i=>setD(x=>({...x,ticks:{...x.ticks,[k]:{...x.ticks?.[k],[i]:!x.ticks?.[k]?.[i]}}}));
+  let streak=0;const c=new Date();if(count(t,key(c))<5)c.setDate(c.getDate()-1);while(count(t,key(c))>=5){streak++;c.setDate(c.getDate()-1)}
+  const last=Array.from({length:14},(_,i)=>{const x=at(k);x.setDate(x.getDate()-13+i);return key(x)});
+  const runs=d.runs||[],sum=a=>a.reduce((n,r)=>n+r.km,0);
+  return <>
+    <Dragon d={d}/>
+    <Card className="!border-[#3B9DFF] space-y-2"><div className="flex items-center justify-between"><Btn aria-label="Previous day" onClick={()=>move(-1)}>‹</Btn><b>{at(k).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b><Btn aria-label="Next day" onClick={()=>move(1)}>›</Btn></div>
+      <div className="text-lg font-extrabold">{task(k)}</div>{now<START&&<div className="text-sm text-amber-300">Your year starts 27 December.</div>}</Card>
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">{HAB.map((h,i)=><button key={h} aria-pressed={!!t[k]?.[i]} disabled={k>now} onClick={()=>flip(i)} className="min-h-[60px] rounded-xl px-3 text-left font-semibold border-2 disabled:opacity-40" style={{borderColor:HC[i],background:t[k]?.[i]?HC[i]:'transparent',color:t[k]?.[i]?'#000':'#EEF1F7'}}>{t[k]?.[i]?'✓ ':''}{h}</button>)}</div>
+    <div className="grid grid-cols-3 gap-2">{[['🔥 '+streak,'Day streak (5+ of 7)'],[count(t,k)+'/7','Habits this day'],[sum(runs).toFixed(1),'Total km']].map(([v,l])=><Card key={l}><b className="text-2xl">{v}</b><div className="text-xs text-slate-400">{l}</div></Card>)}</div>
+    <Card><h2 className="font-semibold mb-2">📊 Habits, last 14 days</h2><div className="flex items-end gap-1 h-28">{last.map((x,i)=><div key={x} title={x+': '+count(t,x)+'/7'} className="flex-1 rounded-t min-h-[3px]" style={{height:count(t,x)/7*100+'%',background:HC[i%9]}}/>)}</div></Card>
+    <Runs d={d} setD={setD}/></>}
+const Table=({title,color,rows})=><Card><h2 className="font-extrabold mb-2" style={{color}}>{title}</h2><div className="overflow-x-auto"><table className="w-full text-sm"><tbody>{rows.map((r,i)=><tr key={i} className={i?'border-t border-[#252A37]':'text-slate-400'}>{r.map((c,j)=><td key={j} className="py-1 pr-2">{c}</td>)}</tr>)}</tbody></table></div></Card>;
+
+const GUIDE=[
+['🎯 The INFIT challenge',['27 Dec 2026 to 26 Dec 2027: strength, running and 7 daily habits.','Goals: a full or half marathon in October, depending on readiness, and more push-ups, pull-ups, dips and squats.','Day counts for your streak with 5 of 7 habits.','XP: 100 per workout, plus 10 per set and 50 per new best.','Dragon grows: Hatchling, Young at 500 XP, Drake at 2000, Elder at 5000.','Dragon mood: fired up at 100 reps in a day, happy after training or 5 habits, sleepy after 3 quiet days.','Quality beats quantity. Never chase reps through pain.']],
+['🔥 Warm-up (8 min)',['Brisk walk 3–5 min.','Arm circles, leg swings, hip circles, 10 each.','Easy first set: wall push-ups, half squats, dead hang.']],
+['🧊 Cool-down (5 min)',['Walk 2 min.','Stretch calves, thighs, hips, chest and shoulders, 30 s each.']],
+['💪 Exercise form',['Push-up: body straight, chest near the floor, elbows about 45°.','Pull-up: start from a hang, shoulders down, chin over bar, lower slowly.','Dip: shoulders down, lower only as far as comfortable.','Squat and lunge: whole foot down, knees follow toes.','Glute bridge and calf raise: pause at the top.','Plank: ribs down, squeeze glutes, keep breathing.']],
+['🏃 Running well',['Easy means you can speak in full sentences.','Short, relaxed steps. Walk breaks are fine.','Add distance slowly and keep lighter weeks.']],
+['🗺️ Year roadmap',['Jan–Feb: foundation, run/walk.','Mar–Apr: build to 30 min nonstop.','May–Jul: longer runs, about 10–16 km.','Aug–Sep: marathon preparation.','Oct: taper, race, rest. Nov–Dec: recover and rebuild.']],
+['🏁 Race readiness',['By 31 May: longest run 9 km.','By 31 Jul: 16 km. By 31 Aug: 19 km.','By 26 Sep: 28 km, about 30 km a week, no pain. Otherwise run the half.','Never try new shoes or food on race day.']],
+['🥗 Food and water',['Each meal: protein (dal, eggs, curd, paneer, fish, chicken), grains, vegetables.','Drink through the day; take electrolytes on long, hot runs.','Runs over 75 min: practise 30–60 g carbohydrate per hour.']],
+['😴 Recovery',['Sleep 7–9 hours.','Keep one full rest day.','Fever or illness: no training.']],
+['🧘 Meditation and drawing',['Meditate 5 min at first, building to 15–20: count breaths 1 to 10.','Draw 30 min: shapes, objects, rooms, then people.']],
+['🍳 Cooking path',['Jan–Apr: simple breakfasts, dal, eggs, vegetables.','May–Aug: weekly meal prep and recovery meals.','Sep–Dec: race meals, then cook for family.']],
+['📱 How to use',['Today: tap each habit you finish and add runs.','Workout: log sets and reps.','Progress: see charts. Profile: your details and backup.','Plan is built for a healthy beginner who can already do about 25 push-ups and 6 pull-ups. Adjust to your own level.']]];
+function Plan(){return <>
+  {XL.map(([t,l])=><details key={t} className="bg-[#161A23] border border-[#252A37] rounded-2xl p-4"><summary className="font-extrabold cursor-pointer">{t}</summary>{l.map((x,i)=><p key={i} className="text-sm py-1 border-b border-white/10">{x}</p>)}</details>)}
+  {GUIDE.map(([t,l])=><details key={t} className="bg-[#161A23] border border-[#252A37] rounded-2xl p-4"><summary className="font-extrabold cursor-pointer">{t}</summary><ul className="list-disc pl-5 mt-2 space-y-1 text-sm">{l.map(x=><li key={x}>{x}</li>)}</ul></details>)}
+  <Table title="📅 My week" color="#c084fc" rows={[['Day','Morning','Extra'],['Mon','Strength A',''],['Tue','Easy run',''],['Wed','Stretch','Meditate'],['Thu','Easy run','Draw'],['Fri','Rest','Meditate'],['Sat','Strength B',''],['Sun','Long run','Draw']]}/>
+  <Table title="🏃 Running (km)" color="#f87171" rows={[['Month','Per week','Longest'],['Jan','7–9','3–4'],['Feb','9–12','4–5'],['Mar','12–13','5–6'],['Apr','15–17','6–8'],['May','18–21','8–10'],['Jun','19–25','9–13'],['Jul','22–28','10–16'],['Aug','27–32','14–20'],['Sep','29–38','17–28'],['Oct','Taper','Race']]}/>
+  <Table title="💪 Strength (sets × reps)" color="#4ade80" rows={[['Months','Push','Pull','Dips','Squat'],['Jan–Feb','3×10–14','3×3–4','3×5–7','3×12–18'],['Mar–Apr','3×12–15','3×4–5','3×6–9','3×16–22'],['May–Jun','4×12–16','4×4–5','3×8–10','3×20–25'],['Jul','3×15–18','3×5–6','3×9–11','3×10/leg'],['Aug–Oct','2 easy sets','2 easy sets','2 easy sets','2 easy sets'],['Nov–Dec','3×12–20','3×4–7','3×8–12','3×18–25']]}/>
+  <Card className="space-y-1 text-sm">{['✅ All sets clean twice with 2–3 reps left? Add 1 rep.','⚠️ Tired or poor sleep? Repeat last week.','🛑 Pain 4/10 or limping: do not run. See a doctor if it stays.','🛑 Chest pain or fainting: stop and get urgent medical help.','🏁 Full marathon only if you ran 28 km pain-free by 26 Sep. Otherwise run the half.','🍳 New skill: cook simple, healthy meals.','🩺 Get a health check before starting. Use stable bars.'].map(x=><p key={x}>{x}</p>)}</Card></>}
+const PLANS=[['a','Strength A',[['Push-Ups',3,10,15],['Pull-Ups',3,3,4],['Bodyweight Squats',3,12,18],['Glute Bridges',3,12,15],['Plank (seconds)',3,20,30]]],['b','Strength B',[['Dips',3,5,7],['Push-Ups',2,10,12],['Reverse Lunges (each leg)',3,8,10],['Calf Raises',3,15,20],['Side Plank (seconds each)',2,20,30]]]].map(([id,name,ex])=>({id,name,ex:ex.map(([n,sets,lo,hi])=>({n,sets,lo,hi,rest:90,type:'Bodyweight'}))}));
+const CAL={};for(let x=at('2027-01-01');x.getFullYear()===2027;x.setDate(x.getDate()+1))CAL[key(x)]=x.getDay()===1?'a':x.getDay()===6?'b':'rest';
+const BASE={profile:{name:'Challenger',age:'',height:'',start:'',weight:'',goal:'Hypertrophy',level:'Beginner',unit:'kg'},cal:CAL,over:{},ticks:{},
+  plans:[...PLANS,{id:'full',name:'Full body',ex:EX.map(e=>({n:e.n,sets:2,lo:e.lo,hi:e.hi,rest:120,type:'Bodyweight'}))}]};
+const load=()=>{let s;try{s=JSON.parse(localStorage.getItem('arena'))}catch{}return{...BASE,...(s||seed())}};
+const setsOf=h=>h.sets||Object.entries(h.reps).map(([n,reps])=>({n,reps,kg:0}));
+const factor=d=>d.profile.unit==='lbs'?2.20462:1, wt=(d,kg)=>Math.round(kg*factor(d)*10)/10+' '+d.profile.unit;
+const lastSets=(list,n)=>{const h=[...list].sort((a,b)=>b.t-a.t).find(h=>setsOf(h).some(s=>s.n===n));return h?setsOf(h).filter(s=>s.n===n):[]};
+function target(d,e,date){const past=d.history.filter(h=>h.t<weekOf(date)&&setsOf(h).some(s=>s.n===e.n)),week=new Set(past.map(h=>weekOf(h.t))).size+1,last=lastSets(past,e.n);
+  let reps=e.lo,kg=0,tip='set a baseline';
+  if(last.length){const min=Math.min(...last.map(s=>s.reps));kg=Math.max(...last.map(s=>s.kg));
+    if(last.length>=e.sets&&min>=e.hi){reps=e.lo;if(e.type==='Assisted'&&kg>0){kg=Math.max(0,kg-2.5);tip='Level Up: reduce assistance'}else{kg+=2.5;tip=e.type==='Bodyweight'?'Level Up: add 2.5 kg or use a harder variation':'Level Up: add 2.5 kg'}}
+    else{reps=Math.min(e.hi,min+1);tip=reps>min?'+1 Rep':'hold and finish all sets'}}
+  const o=d.over[e.n];return o?{...o,badge:'Manual target'}:{reps,kg,badge:`Week ${week} Target: ${tip}`}}
+const status=(d,done,k)=>done.has(k)?'done':d.cal[k]==='rest'?'rest':d.cal[k]?(k<key(Date.now())?'missed':'scheduled'):'none';
+const COLOR={done:'bg-[#10B981] text-black',scheduled:'bg-[#3B9DFF] text-black',rest:'bg-slate-600',missed:'bg-red-500 text-black',none:'bg-[#252A37]'};
+const field='min-w-0 h-11 rounded-lg bg-[#0D0F14] border border-[#252A37] px-2';
+const Modal=({title,close,children})=><div className="fixed inset-0 z-30 bg-black/80 flex justify-center p-3 overflow-y-auto" role="dialog" aria-modal="true"><Card className="w-full max-w-2xl h-fit space-y-3"><div className="flex justify-between items-center"><h2 className="text-xl font-extrabold">{title}</h2><Btn onClick={close}>Close</Btn></div>{children}</Card></div>;
+
+const BIG=[['Push-Ups','#FFA31A'],['Pull-Ups','#3B82F6'],['Bodyweight Squats','#2DD4A7'],['Dips','#A855F7']];
+function Challenge({d,setD}){const today=key(Date.now()),c=d.challenge||{mode:'routine',start:today,log:{}};
+  const put=p=>setD(x=>({...x,challenge:{...c,...p}}));
+  const logged=(n,onlyToday)=>d.history.filter(h=>onlyToday?key(h.t)===today:key(h.t)>=c.start).flatMap(setsOf).filter(s=>s.n===n).reduce((a,s)=>a+s.reps,0)+Object.entries(c.log).filter(([k])=>onlyToday?k===today:k>=c.start).reduce((a,[,v])=>a+(v[n]||0),0);
+  const add=(n,by)=>put({log:{...c.log,[today]:{...c.log[today],[n]:Math.max(0,(c.log[today]?.[n]||0)+by)}}});
+  const schedule=()=>{setD(x=>{const cal={...x.cal},day=at(today>'2027-01-01'?today:'2027-01-01');while(day.getFullYear()===2027){const k=key(day);if(!cal[k])cal[k]=day.getDay()===1?'a':day.getDay()===6?'b':'rest';day.setDate(day.getDate()+1)}
+    return{...x,cal,challenge:c,plans:x.plans.map(p=>p.id==='full'?{...p,ex:p.ex.map(e=>({...e,rest:120}))}:p)}});0};
+  return <Card className="space-y-3"><div className="flex items-center gap-3"><div className="rounded-lg overflow-hidden text-center bg-white text-black w-16"><div className="bg-red-600 text-white text-xs">DAY</div><b className="text-2xl">{Math.round((at(today)-at(c.start))/DAY)+1}</b></div>
+      <select aria-label="Challenge" className={field+' flex-1'} value={c.mode} onChange={e=>put({mode:e.target.value})}><option value="routine">My plan (recommended)</option><option value="daily">4 × 100 every day (advanced)</option></select></div>
+    {c.mode==='daily'&&<p className="text-sm text-amber-300">100 pull-ups and 100 dips daily can injure you if you aren’t already close to that. Build up first, and stop for sharp pain, unusual swelling or dark urine (the last two need a doctor the same day).</p>}
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{BIG.map(([n,col])=><div key={n} className="rounded-xl p-2 bg-black/40 border-b-4" style={{borderColor:col}}><div className="text-xs" style={{color:col}}>{n.replace('Bodyweight ','')}</div><b className="text-2xl">{logged(n).toLocaleString()}</b><div className="text-xs text-slate-400">today {logged(n,true)}{c.mode==='daily'&&' / 100'}</div>
+      <div className="flex gap-1">{[-5,5,10].map(v=><Btn key={v} className="flex-1 !px-0 bg-[#252A37]" onClick={()=>add(n,v)}>{v>0?'+'+v:v}</Btn>)}</div></div>)}</div>
+    {c.mode==='routine'&&<Btn className={cta} onClick={schedule}>Fill empty 2027 dates: Mon A, Sat B</Btn>}
+    <p className="text-xs text-slate-400">Use the buttons only for reps done outside a logged workout.</p></Card>}
+
+function Weight({d,setD}){const [v,setV]=useState(null),list=d.weights||[],f=factor(d),now=new Date();
+  const months=Array.from({length:7},(_,i)=>{const m=new Date(now.getFullYear(),now.getMonth()-6+i,1),w=list.filter(x=>new Date(x.t).getMonth()===m.getMonth()&&new Date(x.t).getFullYear()===m.getFullYear());return{l:m.toLocaleString('en',{month:'narrow'}),v:w.length?w.reduce((a,x)=>a+x.kg,0)/w.length:null}});
+  const have=months.filter(m=>m.v),avg=have.reduce((a,m)=>a+m.v,0)/have.length,lo=Math.min(...have.map(m=>m.v))-1,hi=Math.max(...have.map(m=>m.v))+1,y=k=>50-(k-lo)/(hi-lo)*40;
+  const save=()=>{const kg=+v/f;if(kg>0)setD(x=>({...x,weights:[...list,{t:Date.now(),kg}],profile:{...x.profile,weight:String(+v)}}));setV(null)};
+  return <Card><div className="flex justify-between"><div><div className="text-[#A855F7] text-sm font-semibold">Weight, 7 month average</div><b className="text-2xl">{have.length?wt(d,avg):'No entries'}</b></div><Btn className="bg-[#252A37]" onClick={()=>setV('')}>+ Update</Btn></div>
+    {v!==null&&<div className="flex gap-2 my-2"><input autoFocus aria-label="Weight" type="number" className={field+' flex-1'} placeholder={d.profile.unit} value={v} onChange={e=>setV(e.target.value)}/><Btn className="bg-[#A855F7]" onClick={save}>Save</Btn></div>}
+    {list.length>0&&<p className="text-sm">Latest: {wt(d,list[list.length-1].kg)}</p>}
+    <svg viewBox="0 0 280 70" className="w-full"><polyline fill="none" stroke="#A855F7" strokeWidth="2" points={months.map((m,i)=>m.v?`${20+i*40},${y(m.v)}`:'').join(' ')}/>{months.map((m,i)=><g key={i}>{m.v&&<circle cx={20+i*40} cy={y(m.v)} r="3.5" fill="#A855F7"/>}<text x={20+i*40} y="66" fontSize="10" textAnchor="middle" fill="#94a3b8">{m.l}</text></g>)}</svg></Card>}
+
+function Runs({d,setD}){const [min,setMin]=useState(''),[km,setKm]=useState(''),runs=d.runs||[],r=runs[runs.length-1];
+  const add=run=>setD(x=>({...x,runs:[...(x.runs||[]),run]}));
+  const gpx=async e=>{const file=e.target.files[0];if(!file)return;const q=[...new DOMParser().parseFromString(await file.text(),'application/xml').querySelectorAll('trkpt')].map(p=>({a:+p.getAttribute('lat'),o:+p.getAttribute('lon'),t:Date.parse(p.querySelector('time')?.textContent)}));
+    if(q.length<2)return alert('No route found in that GPX file.');const R=Math.PI/180;let dist=0;q.slice(1).forEach((p,i)=>{const s=q[i];dist+=12742*Math.asin(Math.sqrt(Math.sin((p.a-s.a)*R/2)**2+Math.cos(s.a*R)*Math.cos(p.a*R)*Math.sin((p.o-s.o)*R/2)**2))});
+    const step=Math.ceil(q.length/400);add({t:Date.now(),km:dist,min:(q[q.length-1].t-q[0].t)/6e4||0,pts:q.filter((_,i)=>i%step===0).map(p=>[p.o*Math.cos(p.a*R),-p.a])});e.target.value=''};
+  let line='';if(r?.pts){const xs=r.pts.map(p=>p[0]),ys=r.pts.map(p=>p[1]),mx=Math.min(...xs),my=Math.min(...ys),k=180/Math.max(Math.max(...xs)-mx,Math.max(...ys)-my,1e-6);line=r.pts.map(p=>`${10+(p[0]-mx)*k},${10+(p[1]-my)*k}`).join(' ')}
+  return <Card className="space-y-2"><h2 className="font-semibold">🏃 Runs</h2>{line&&<svg viewBox="0 0 200 200" className="w-full max-h-64 bg-[#0b1a2a] rounded-xl"><polyline points={line} fill="none" stroke="#7CFF3A" strokeWidth="2.5" strokeLinejoin="round"/></svg>}
+    {r&&<p>Last run: {r.min.toFixed(0)} min, {r.km.toFixed(2)} km</p>}
+    <div className="flex gap-2"><input aria-label="Minutes" type="number" placeholder="Minutes" className={field+' w-24 flex-1'} value={min} onChange={e=>setMin(e.target.value)}/><input aria-label="Kilometres" type="number" placeholder="km" className={field+' w-24 flex-1'} value={km} onChange={e=>setKm(e.target.value)}/><Btn className="bg-[#7CFF3A] text-black" onClick={()=>{if(+min>0&&+km>0){add({t:Date.now(),min:+min,km:+km});setMin('');setKm('')}}}>Add</Btn></div>
+    <label className="block text-sm">Or import a GPX route<input type="file" accept=".gpx" className="block mt-1" onChange={gpx}/></label></Card>}
+
+function Home({d,setD,start,active,plan,build}){const p=d.profile;return <>
+  <Card className="!border-[#FF6B00]"><b className="text-xl">{p.name}</b><div className="text-sm text-slate-400">{p.level}, goal: {p.goal}{p.weight&&`, ${p.weight} ${p.unit}`}</div></Card>
+  <Challenge d={d} setD={setD}/>
+  <div className="grid grid-cols-3 gap-2">{[[L.Flame,d.streak+' days','Streak'],[L.Zap,d.xp+' XP','Level '+(Math.floor(d.xp/1000)+1)],[L.Trophy,'#'+rank(d),'Arena rank']].map(([I,v,t])=><Card key={t}><I className="text-[#FF6B00]"/><div className="font-extrabold text-lg">{v}</div><div className="text-xs text-slate-400">{t}</div></Card>)}</div>
+  <div className="grid md:grid-cols-2 gap-3"><Card><h2 className="font-semibold mb-2">🔋 Muscle recovery</h2>{recovery(d).map(([m,v])=><div key={m} className="flex items-center gap-3 text-sm py-1"><span className="w-20">{m}</span><div className="flex-1 h-2 rounded bg-[#252A37]"><div className={'h-2 rounded '+(v>=80?'bg-[#10B981]':'bg-amber-400')} style={{width:v+'%'}}/></div><span>{v}%</span></div>)}</Card>
+  <Card><div className="flex justify-between text-sm"><b className="text-[#7CFF3A]">{plan.name}</b><span className="text-slate-400">Up next</span></div><div className="text-2xl font-extrabold">About {Math.round(plan.ex.reduce((a,e)=>a+e.sets*(45+e.rest),0)/60)} min</div><div className="text-sm mb-2">{plan.ex.length} exercises · {Math.round(recovery(d).reduce((a,r)=>a+r[1],0)/5)}% ready</div>{plan.ex.map((e,i)=><div key={i} className="flex justify-between text-sm py-1"><span>{e.n}</span><span className="text-slate-400">{e.sets} × {e.lo}–{e.hi}</span></div>)}
+    <Btn className={cta+' mt-3'} onClick={()=>start()}>{active?'Resume workout':'Start workout'}</Btn><Btn className="w-full mt-2 border border-[#252A37]" onClick={build}>Plan Builder</Btn></Card><Weight d={d} setD={setD}/><Runs d={d} setD={setD}/></div></>}
+
+
+// poses: head,shoulder,elbow,hand,hip,knee,foot[,knee2,foot2]; start|end
+const stand='50,14 50,23 50,34 50,45 50,45 50,59 50,72';
+const MOVES={
+'Push-Ups':['22,40 30,45 30,58 30,71 55,55 70,63 85,71','22,58 30,62 43,59 30,71 55,65 70,68 85,71',['Hands under shoulders, body straight','Lower chest near the floor, 2 s','Push up without sagging hips']],
+'Pull-Ups':['50,27 50,35 50,23 50,10 50,55 50,66 50,76','50,7 50,18 61,24 50,10 50,38 53,50 46,60',['Start from a full hang','Pull elbows to your ribs, chin over bar','Lower slowly, no swinging'],10],
+'Bodyweight Squats':[stand,'48,30 46,39 58,42 70,40 37,56 58,57 50,72',['Feet about shoulder width','Sit back and down, chest up','Drive through the whole foot']],
+'Dips':['50,12 50,21 51,32 52,44 50,44 56,56 44,64','52,27 49,35 37,38 52,44 48,57 56,68 44,74',['Lock out, shoulders down','Lean slightly, elbows back','Stop at a comfortable depth, press up'],44],
+'Glute Bridges':['16,67 24,69 34,70 44,71 48,69 60,52 66,71','16,67 24,69 34,70 44,71 48,54 63,50 66,71',['Lie on your back, knees bent','Squeeze glutes and lift hips','Pause 1 s, lower slowly']],
+'Plank':['20,52 28,57 28,71 40,71 52,62 68,66 84,71','20,51 28,56 28,71 40,71 52,60 68,65 84,71',['Elbows under shoulders','Ribs down, squeeze glutes','Keep breathing and hold']],
+'Side Plank':['18,44 28,51 28,71 40,71 52,62 68,66 84,71','18,42 28,49 28,71 40,71 52,57 68,64 84,71',['Elbow under shoulder','Lift hips into a straight line','Hold, then change sides']],
+'Reverse Lunges':[stand+' 50,59 50,72','48,28 48,37 48,48 50,58 46,57 62,57 62,72 40,70 26,72',['Stand tall','Step back and lower both knees','Push through the front foot']],
+'Calf Raises':[stand,'50,7 50,16 50,27 50,38 50,38 50,52 50,66',['Stand on the balls of your feet','Rise as high as you can','Pause, lower slowly']],
+'Inverted Rows':['22,66 30,66 30,53 30,40 54,68 68,70 82,72','22,46 30,49 43,52 30,40 54,59 68,66 82,72',['Body straight under a stable low bar','Pull chest to the bar','Lower with control'],40]};
+function Moves({name}){const m=MOVES[name.replace(/ \(.*/,'')];if(!m)return null;
+  const [A,B]=m.slice(0,2).map(x=>x.split(' ')),join=(a,i)=>i.map(n=>a[n]).join(' ');
+  const Line=({i,c})=><polyline fill="none" stroke={c} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><animate attributeName="points" dur="3s" repeatCount="indefinite" values={[A,B,A].map(a=>join(a,i)).join(';')}/></polyline>;
+  return <div className="flex gap-3 items-center my-2"><ol className="flex-1 list-decimal pl-4 text-sm space-y-1">{m[2].map(x=><li key={x}>{x}</li>)}</ol>
+    <svg viewBox="0 0 100 80" className="w-40 shrink-0 bg-black/40 rounded-xl" role="img" aria-label={name+' animation'}><path d="M5 74H95" stroke="#555"/>{m[3]&&<path d={'M30 '+m[3]+'H68'} stroke="#FF6B00" strokeWidth="3"/>}
+      <Line i={[1,4,5,6]} c="#3B9DFF"/>{A[7]&&<Line i={[4,7,8]} c="#1E5F99"/>}<Line i={[1,2,3]} c="#7CFF3A"/>
+      <circle r="6" fill="#FFD9B3">{['cx','cy'].map((n,j)=><animate key={n} attributeName={n} dur="3s" repeatCount="indefinite" values={[A,B,A].map(a=>a[0].split(',')[j]).join(';')}/>)}</circle></svg></div>}
+
+const repsToday=d=>{const k=key(Date.now());return d.history.filter(h=>key(h.t)===k).flatMap(setsOf).reduce((a,s)=>a+s.reps,0)+Object.values(d.challenge?.log?.[k]||{}).reduce((a,v)=>a+v,0)};
+const STAGE=[[0,'Hatchling',.7],[500,'Young dragon',.82],[2000,'Drake',.92],[5000,'Elder dragon',1]];
+function Dragon({d,live=0}){const me=d.names?.me||'Champion',pet=d.names?.dragon||'Your dragon',[,name,size]=[...STAGE].reverse().find(x=>d.xp>=x[0]);
+  const reps=repsToday(d)+live,habits=count(d.ticks||{},key(Date.now()));
+  const active=[...d.history.map(h=>h.t),...Object.keys(d.ticks||{}).filter(k=>count(d.ticks,k)).map(k=>+at(k))],idle=active.length?(Date.now()-Math.max(...active))/DAY:0;
+  const mood=reps>=100?'fire':reps>0||habits>=5?'happy':idle>3?'sleepy':'ready';
+  const lines={fire:[`${reps} reps, ${me}! My flame is roaring!`,'Unstoppable! Keep that form clean.','Stretch and eat well. You earned it.'],
+    happy:[`Yes, ${me}! One more clean set?`,`${reps} reps today. I am getting stronger with you!`,'Good work. Small steps grow big wings.'],
+    ready:[`${me}, I am ready. Shall we do the first set?`,'Start with the warm-up. I will count with you.','One tick now makes the next one easier.'],
+    sleepy:[`I dozed off, ${me}. Wake me with one easy set.`,'No guilt. Just start small today.','Ten minutes together is enough to restart.']}[mood];
+  const fill=mood==='sleepy'?'#64748b':mood==='fire'?'#EF4444':'#22C55E';
+  return <Card className="flex gap-3 items-center"><style>{'@keyframes train{50%{transform:translateY(-7px)}}@keyframes flap{50%{transform:rotate(-18deg)}}.train{animation:train 1.2s infinite}.flap{animation:flap .7s infinite;transform-origin:52px 55px}@media(prefers-reduced-motion:reduce){.train,.flap{animation:none}}'}</style>
+    <svg viewBox="0 0 110 100" className="w-28 shrink-0" role="img" aria-label={pet+' the dragon, '+mood}><g style={{transform:`scale(${size})`,transformOrigin:'55px 95px'}}><g className={mood==='sleepy'?'':'train'}>
+      <path className={mood==='sleepy'?'':'flap'} d="M52 55L12 25Q22 45 14 52Q30 48 30 62Q40 55 52 62Z" fill="#F59E0B"/>
+      <path d="M45 78Q15 92 10 72Q25 82 40 66Z" fill={fill}/><ellipse cx="55" cy="68" rx="20" ry="22" fill={fill}/><ellipse cx="59" cy="73" rx="11" ry="14" fill="#FDE68A"/>
+      <path d="M62 24L60 8L72 20ZM78 22L86 8L86 26Z" fill="#FDE68A"/><circle cx="73" cy="37" r="19" fill={fill}/><ellipse cx="87" cy="44" rx="13" ry="9" fill={fill}/>
+      {mood==='sleepy'?<path d="M68 34h10" stroke="#000" strokeWidth="2"/>:<circle cx="73" cy="33" r="4" fill="#000"/>}<circle cx="91" cy="41" r="1.5" fill="#000"/>
+      {mood==='fire'&&<path d="M99 46Q110 40 108 30Q122 48 100 54Z" fill="#FACC15"/>}
+      <path d="M45 90v7M65 90v7" stroke={fill} strokeWidth="8" strokeLinecap="round"/><path d="M62 66h30M62 60v12M92 60v12" stroke="#CBD5E1" strokeWidth="4"/></g></g></svg>
+    <div><b>{pet}</b> <span className="text-xs text-slate-400">{name} · {d.xp} XP</span><p className="mt-1 rounded-xl bg-[#252A37] p-2 text-sm" aria-live="polite">{lines[(reps+habits)%3]}</p></div></Card>}
+
+function Names({d,setD}){const [me,setMe]=useState(''),[dragon,setDr]=useState('');
+  return <div className="fixed inset-0 z-40 bg-black/90 grid place-items-center p-4"><Card className="w-full max-w-sm space-y-3"><h2 className="text-2xl font-extrabold text-[#FF6B00]">Welcome to INFIT</h2>
+    <input aria-label="Your name" placeholder="Your character name" maxLength="20" className={field+' w-full'} value={me} onChange={e=>setMe(e.target.value)}/><input aria-label="Dragon name" placeholder="Name your dragon" maxLength="20" className={field+' w-full'} value={dragon} onChange={e=>setDr(e.target.value)}/>
+    <Btn className={cta} onClick={()=>me.trim()&&dragon.trim()&&setD(x=>({...x,names:{me:me.trim(),dragon:dragon.trim()},profile:{...x.profile,name:me.trim()}}))}>Begin the challenge</Btn></Card></div>}
+
+function Journal({d,setD}){const k0=key(Date.now()),notes=d.notes||{},t=d.ticks||{};
+  const days=[...new Set([k0,...Object.keys(t).filter(k=>count(t,k)),...Object.keys(notes),...d.history.map(h=>key(h.t)),...(d.runs||[]).map(r=>key(r.t))])].sort().reverse();
+  const info=k=>{const sets=d.history.filter(h=>key(h.t)===k).flatMap(setsOf),by={};sets.forEach(s=>by[s.n]=(by[s.n]||0)+s.reps);Object.entries(d.challenge?.log?.[k]||{}).forEach(([n,v])=>by[n]=(by[n]||0)+v);
+    return[`Habits ${count(t,k)}/7`,...Object.entries(by).map(([n,v])=>`${n}: ${v}`),...(d.runs||[]).filter(r=>key(r.t)===k).map(r=>`Run ${r.km.toFixed(1)} km in ${r.min.toFixed(0)} min`)].join(' · ')};
+  return <><h2 className="text-xl font-extrabold">📖 Progress journal</h2>
+    <textarea aria-label="Today's note" placeholder="How did today go? Wins, pain, lessons…" className="w-full h-24 rounded-xl bg-[#161A23] border border-[#252A37] p-3" value={notes[k0]||''} onChange={e=>{const v=e.target.value;setD(x=>({...x,notes:{...x.notes,[k0]:v}}))}}/>
+    <Media/>
+    <Btn className={cta} onClick={()=>save('infit-journal.txt',days.map(k=>`${k}\n${info(k)}\n${notes[k]||''}`).join('\n\n'))}>Download journal</Btn>
+    {days.map(k=><Card key={k}><b>{at(k).toDateString()}</b><p className="text-sm text-slate-400">{info(k)}</p>{notes[k]&&<p className="text-sm mt-1 whitespace-pre-wrap">{notes[k]}</p>}</Card>)}</>}
+
+const SU=[["Walk", "Setup day + brisk walk", 20], ["Strength A", "Calisthenics Strength A", 45], ["Easy Run", "Easy run: Run 1 min / walk 2 min", 20], ["Recovery", "Active recovery / mobility", 25], ["Rest", "Full rest", 0], ["Strength B", "Calisthenics Strength B", 45], ["Long Run", "Long easy run/walk: Run 1 min / walk 2 min", 25], ["Long Run", "Long easy run/walk: Run 1 min / walk 2 min", 28], ["Long Run", "Long easy run/walk: Run 1 min / walk 2 min", 30], ["Easy Run", "Easy run: Run 2 / walk 2", 25], ["Long Run", "Long easy run/walk: Run 2 / walk 2", 26], ["Long Run", "Long easy run/walk: Run 2 / walk 2", 32], ["Long Run", "Long easy run/walk: Run 2 / walk 2", 35], ["Easy Run", "Easy run: Run 3 / walk 1.5", 30], ["Long Run", "Long easy run/walk: Run 3 / walk 1.5", 38], ["Long Run", "Long easy run/walk: Run 3 / walk 1.5", 32], ["Long Run", "Long easy run/walk: Run 3 / walk 1.5", 40], ["Easy Run", "Easy run: Run 5 / walk 1", 30], ["Long Run", "Long easy run/walk: Run 5 / walk 1", 42], ["Long Run", "Long easy run/walk: Run 5 / walk 1", 45], ["Long Run", "Long easy run/walk: Run 5 / walk 1", 38], ["Easy Run", "Easy run: Run 8 / walk 1", 30], ["Long Run", "Long easy run/walk: Run 8 / walk 1", 48], ["Easy Run", "Easy run: Run 8 / walk 1", 35], ["Long Run", "Long easy run/walk: Run 8 / walk 1", 52], ["Long Run", "Long easy run/walk: Run 8 / walk 1", 45], ["Easy Run", "Easy run: Run 10 / walk 1, build to 30 min nonstop", 35], ["Long Run", "Long easy run/walk: Run 10 / walk 1, build to 30 min nonstop", 58], ["Long Run", "Long easy run/walk: Run 10 / walk 1, build to 30 min nonstop", 62], ["Long Run", "Long easy run/walk: Run 10 / walk 1, build to 30 min nonstop", 50], ["Easy Run", "Easy run: Easy, talk-test pace; walk breaks welcome", 40], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 68], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 75], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 60], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 80], ["Recovery", "Mobility. OPTIONAL 4th run (20 min) only if fresh", 30], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 88], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 70], ["Easy Run", "Easy run: Easy, talk-test pace; walk breaks welcome", 45], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 95], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 105], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 110], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 120], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 90], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 125], ["Strength A", "Calisthenics Strength A (lighter: 2 sets)", 30], ["Easy Run", "Easy run: Easy, talk-test pace; walk breaks welcome", 50], ["Strength B", "Calisthenics Strength B (lighter: 2 sets)", 30], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 135], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 145], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 115], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 155], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 175], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 130], ["Long Run", "Long easy run/walk PEAK (optional, readiness gates only): Easy, talk-test pace; walk breaks welcome", 210], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 140], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 100], ["Easy Run", "Easy run: Easy, talk-test pace; walk breaks welcome", 30], ["Strength A", "Very light Strength A (1 set)", 20], ["Easy Run", "Easy run: Easy, talk-test pace; walk breaks welcome", 20], ["Rest", "Full rest before race", 0], ["Race", "RACE DAY: full only if ready, else half", 0], ["Recovery", "Post-race walk / gentle mobility", 20], ["Long Run", "Short easy run/walk", 20], ["Easy Run", "Easy run: Easy, talk-test pace; walk breaks welcome", 35], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 35], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 40], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 45], ["Long Run", "Long easy run/walk: Easy, talk-test pace; walk breaks welcome", 50]];
+const SR=[0,1,2,3,2,4,5,6,1,2,3,2,4,5,7,1,2,3,2,4,5,8,1,9,3,9,4,5,10,1,9,3,9,4,5,11,1,9,3,9,4,5,12,1,13,3,13,4,5,14,1,13,3,13,4,5,15,1,13,3,13,4,5,16,1,17,3,17,4,5,18,1,17,3,17,4,5,19,1,17,3,17,4,5,20,1,21,3,21,4,5,22,1,23,3,23,4,5,24,1,23,3,23,4,5,25,1,26,3,26,4,5,27,1,26,3,26,4,5,28,1,26,3,26,4,5,29,1,30,3,30,4,5,31,1,30,3,30,4,5,32,1,30,3,30,4,5,33,1,30,3,30,4,5,34,1,30,35,30,4,5,36,1,30,35,30,4,5,37,1,38,35,38,4,5,39,1,38,35,38,4,5,40,1,38,35,38,4,5,34,1,38,35,38,4,5,41,1,38,35,38,4,5,42,1,38,35,38,4,5,43,1,38,35,38,4,5,44,45,46,35,46,4,47,48,45,46,35,46,4,47,49,45,46,35,46,4,47,50,45,46,35,46,4,47,51,45,46,35,46,4,47,52,45,46,35,46,4,47,53,45,46,35,46,4,47,54,45,46,35,46,4,47,55,45,30,3,30,4,47,56,45,57,3,57,4,47,37,58,59,3,59,4,60,61,62,62,3,62,4,62,62,45,59,3,59,4,47,63,45,64,3,64,4,47,65,45,64,3,64,4,47,66,45,64,3,64,4,47,65,45,64,3,64,4,47,67,45,64,3,64,4,47,68,45,64,3,64,4,47,66,45,64,3,64,4,47,68,45,64,3,64,4,47,67];
+const XL=[["🗺️ Marathon roadmap (month · phase · long run · milestone · focus)", ["Jan 2027 · Foundation · 25-35 min run/walk · Finish 3 sessions a week · Easy effort, habit, leg strength", "Feb 2027 · Foundation · 30-40 min · Run 3 min repeats comfortably · Consistency", "Mar 2027 · Endurance · 40-52 min · Run 8-10 min repeats · Aerobic base", "Apr 2027 · Endurance · 45-62 min · 30 min continuous · 3 runs a week", "May 2027 · Strength & Endurance · 60-80 min · First 10 km · Steady weekly routine", "Jun 2027 · Strength & Endurance · 70-105 min · 12-14 km long run · Optional 4th run; gentle hills", "Jul 2027 · Strength & Endurance · 80-125 min · 16-18 km long run · Practise fuel and fluids", "Aug 2027 · Marathon Specific · 115-155 min · Half distance (21 km) in training · Lighter strength", "Sep 2027 · Marathon Specific · 130-210 min · 28 km only if all gates pass (up to 32 optional) · Race nutrition; begin taper", "Oct 2027 · Race Month · 100, 70 min, race · Start line healthy · Taper, sleep, then recovery", "Nov 2027 · Recovery & Maintain · 0-40 min · Pain-free return · Walk, mobility, easy strength", "Dec 2027 · Recovery & Maintain · 35-50 min · Year review · Set next goal"]], ["🚦 Readiness gates (check · target km)", ["By 31 May: longest km · 9 · Base is forming", "By 31 Jul: longest km · 16 · On course", "By 31 Aug: longest km · 19 · Half-marathon ready", "By 26 Sep: longest km · 28 · Needed for the full", "6 weeks to 26 Sep: avg km/week · 30 · Needed for the full", "Race prep: rehearse shoes, breakfast, fluids and fuel on long runs. Nothing new on race day.", "Fuel for runs over about 75 min: commonly 30-60 g carbohydrate per hour, built up gradually.", "After the race: 1 week walking, 2nd week very easy. No hard training for about 3-4 weeks."]], ["📈 Monthly strength (month · push · pull · dips · squats · targets · how)", ["Jan · 3x10-12 · 3x3-4 · 3x5-6 · 3x12-15 · 12 · 4 · 6 · 15 · Learn form", "Feb · 3x11-14 · 3x3-4 · 3x6-7 · 3x15-18 · 14 · 4 · 7 · 18 · Add reps", "Mar · 3x12-15 · 3x4 · 3x6-8 · 3x16-20 · 15 · 4 · 8 · 20 · 3 s lowering", "Apr · 3x13-15 · 3x4-5 · 3x7-9 · 3x18-22 · 15 · 5 · 9 · 22 · Pause reps", "May · 4x12-15 · 4x4-5 · 3x8-10 · 3x20-25 · 15 · 5 · 10 · 25 · Add a set if fresh", "Jun · 4x13-16 · 4x5 · 3x9-10 · 3x15 split · 16 · 5 · 10 · 26 · Split squats", "Jul · 3x15-18 · 3x5-6 · 3x9-11 · 3x10 each · 18 · 6 · 11 · 28 · Harder variations", "Aug · 2x15 · 2x5 · 2x8 · 2x10 each · 15 · 5 · 8 · 20 · Maintain only", "Sep · 2x12-15 · 2x4-5 · 2x7-8 · 2x8 each · 15 · 5 · 8 · 18 · Maintain only", "Oct · 2x10 · 2x4 · 2x6 · 2x10 · 10 · 4 · 6 · 10 · Taper and recover", "Nov · 3x12-15 · 3x4-6 · 3x8-10 · 3x18-22 · 15 · 6 · 10 · 22 · Rebuild", "Dec · 3x15-20 · 3x6-7 · 3x10-12 · 3x20-25 · 20 · 7 · 12 · 25 · Retest maxes"]], ["🌱 New skill, drawing and meditation", ["1 (my pick) · Cooking simple, nutritious meals · Supports training fuel, recovery and your nutrition habit, and can save money.", "2 · Basic first aid and CPR (a certified course) · A one-time course that helps you and the people around you.", "3 · Personal budgeting · Less money stress; helps you plan race fees and shoes.", "4 · Swimming · Low-impact fitness, but needs a safe pool and instructor. Better after the race.", "Jan-Feb · 3 quick protein breakfasts · Lines, shapes, shading", "Mar-Apr · Dal, legumes, eggs or paneer, vegetables · Still life and simple objects", "May-Jun · Weekly meal planning and batch prep · Perspective: rooms and streets", "Jul-Aug · Pre-run and recovery meals · Hands, faces, figures", "Sep-Oct · Test race-week meals; nothing new at race · Quick outdoor sketches", "Nov-Dec · Cook one full meal for family or friends · A finished piece; compare with January", "Jan-Mar · 5-10 min breathing · Sit comfortably; count breaths 1 to 10; restart when distracted.", "Apr-Jun · 10-15 min body scan · Move attention from feet to head.", "Jul-Sep · 15 min mindfulness + race rehearsal · Picture staying calm when tired.", "Oct-Dec · 15-20 min, your choice · Reflect on what changed this year."]], ["📝 Sample day and week", ["7 habits · 6 of 7 ticked = 86% (missed: nutritious food)", "Bedtime / Wake / Sleep · 22:00 / 05:30 / 7.5 h", "Workout details · Run 1 min, walk 2 min, 20 min total", "Running log row · Run/Walk, 2.2 km, 20 min, pace 9:05, RPE 3, pain 0, fatigue 2", "Learning topic · Cooking: vegetable omelette", "Book / pages · Atomic Habits, 8 pages", "Self-development · Planned the week", "Daily note · Started slower than usual; felt good", "Sample weekly review (week 2) · Example entry", "Km / runs / longest · 7.5 km, 3 runs, 3.2 km", "Strength sessions · 2 of 2", "Habit completion / sleep · 78% / 7.2 h", "Energy / pain · 4 of 5 / 1 of 10", "Wins · Never missed a morning start", "Next week goals · Same run/walk ratio; sleep by 22:00; 5 pages daily"]]];
+
+const dayOf=k=>Math.round((at(k)-at('2026-12-27'))/DAY);
+function Schedule({d,setD}){const now=key(Date.now()),[w,setW]=useState(Math.min(52,Math.max(0,Math.floor((dayOf(now<START?START:now)-1)/7)+1))),[boom,setBoom]=useState(0);
+  const days=SR.map((u,i)=>{const x=at(START);x.setDate(x.getDate()+i);return{k:key(x),i,u:SU[u]}}).filter(x=>Math.floor((x.i-1)/7)+1===w),sd=d.sched||{};
+  const put=(k,p)=>setD(x=>({...x,sched:{...x.sched,[k]:{...x.sched?.[k],...p}}}));
+  const done=days.filter(x=>sd[x.k]?.st==='✓').length,total=days.filter(x=>x.u[0]!=='Rest').length;
+  return <><h2 className="text-xl font-extrabold">🗓️ Running and training schedule</h2>
+    <div className="flex gap-2 items-center"><Btn onClick={()=>setW(Math.max(0,w-1))}>‹</Btn><select aria-label="Week" className={field+' flex-1'} value={w} onChange={e=>setW(+e.target.value)}>{Array.from({length:53},(_,i)=><option key={i} value={i}>Week {i}</option>)}</select><Btn onClick={()=>setW(Math.min(52,w+1))}>›</Btn></div>
+    <div className="h-3 rounded bg-[#252A37]"><div className="h-3 rounded bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-700" style={{width:Math.min(100,done/(total||1)*100)+'%'}}/></div>
+    {boom>0&&<div key={boom} className="boom" aria-hidden="true">{['🎉','⭐','🔥','💪','🐉','✨'].map((e,i)=><span key={e} style={{left:10+i*16+'%',animationDelay:i*.07+'s'}}>{e}</span>)}</div>}
+    {days.map(({k,u:[type,desc,min]})=><Card key={k} className="space-y-2"><div className="flex justify-between text-sm text-slate-400"><span>{at(k).toDateString()}</span><span>{min?min+' min':''}</span></div><b>{/Run|Race/.test(type)?'🏃 ':/Strength/.test(type)?'💪 ':type==='Rest'?'😴 ':'🤸 '}{desc}</b>
+      <div className="flex gap-2">{['✓','Partial','✗'].map(v=><Btn key={v} aria-pressed={sd[k]?.st===v} className={'flex-1 '+(sd[k]?.st===v?{'✓':'bg-emerald-400 text-black pop',Partial:'bg-amber-300 text-black',['✗']:'bg-red-400 text-black'}[v]:'bg-[#252A37]')} onClick={()=>{put(k,{st:sd[k]?.st===v?'':v});if(v==='✓'&&sd[k]?.st!==v)setBoom(Date.now())}}>{v}</Btn>)}
+      <input aria-label="Actual minutes" type="number" placeholder="min" className={field+' w-20'} value={sd[k]?.min||''} onChange={e=>put(k,{min:e.target.value})}/></div></Card>)}</>}
+const idb=(mode,fn)=>new Promise((res,rej)=>{const o=indexedDB.open('infit-media',1);o.onupgradeneeded=()=>o.result.createObjectStore('m',{keyPath:'id'});o.onerror=()=>rej(o.error);o.onsuccess=()=>{const t=o.result.transaction('m',mode),r=fn(t.objectStore('m'));t.oncomplete=()=>res(r.result);t.onerror=()=>rej(t.error)}});
+function Media(){const [list,setList]=useState([]),[rec,setRec]=useState(null),[msg,setMsg]=useState(''),[ask,setAsk]=useState(0),view=React.useRef();
+  const refresh=()=>idb('readonly',s=>s.getAll()).then(a=>setList(a.reverse().map(m=>({...m,url:URL.createObjectURL(m.blob)})))).catch(()=>setMsg('This browser cannot store recordings.'));
+  useEffect(()=>{refresh()},[]);
+  const add=blob=>idb('readwrite',s=>s.put({id:Date.now(),blob})).then(refresh).catch(()=>setMsg('Not saved: storage is full or blocked.'));
+  const start=async video=>{setMsg('');try{const stream=await navigator.mediaDevices.getUserMedia({audio:true,video}),r=new MediaRecorder(stream),parts=[];
+    r.ondataavailable=e=>parts.push(e.data);r.onstop=()=>{stream.getTracks().forEach(t=>t.stop());add(new Blob(parts,{type:r.mimeType||(video?'video/webm':'audio/webm')}));setRec(null)};r.start();setRec({r,video});if(video)setTimeout(()=>{if(view.current)view.current.srcObject=stream})}
+    catch{setMsg('Recording is not available here. Use the upload buttons below.')}};
+  useEffect(()=>()=>{if(rec?.r.state==='recording')rec.r.stop()},[rec]);
+  return <Card className="space-y-2"><h2 className="font-extrabold">🎥 Video and 🎙️ audio diary</h2>
+    {rec?<><p className="text-red-400 animate-pulse">● Recording</p>{rec.video&&<video ref={view} autoPlay muted playsInline className="w-full rounded-xl"/>}<Btn className={cta} onClick={()=>rec.r.stop()}>⏹ Stop and save</Btn></>:
+    <div className="flex gap-2"><Btn className="flex-1 bg-pink-500 text-black" onClick={()=>start(true)}>🎥 Record video</Btn><Btn className="flex-1 bg-sky-400 text-black" onClick={()=>start(false)}>🎙️ Record audio</Btn></div>}
+    <div className="grid grid-cols-2 gap-2 text-xs">{['video','audio'].map(t=><label key={t}>Upload {t}<input type="file" accept={t+'/*'} capture="user" className="block w-full" onChange={e=>{const f=e.target.files[0];if(f)add(f);e.target.value=''}}/></label>)}</div>
+    {msg&&<p className="text-sm text-amber-300">{msg}</p>}<p className="text-xs text-slate-400">Recordings stay on this device only. Download the ones you want to keep.</p>
+    {list.map(m=><div key={m.id} className="space-y-1"><p className="text-sm">{new Date(m.id).toLocaleString()}</p>{m.blob.type.startsWith('video')?<video controls playsInline src={m.url} className="w-full rounded-xl"/>:<audio controls src={m.url} className="w-full"/>}
+      <div className="flex gap-2"><Btn className="bg-[#252A37]" onClick={()=>save('infit-'+m.id+(m.blob.type.includes('mp4')?'.mp4':'.webm'),m.blob)}>Download</Btn><Btn className="text-red-400" onClick={()=>ask===m.id?idb('readwrite',s=>s.delete(m.id)).then(refresh):setAsk(m.id)}>{ask===m.id?'Tap again to delete':'Delete'}</Btn></div></div>)}</Card>}
+
+function Logger({d,setD,session,setSession,rest,setRest,finish,discard,tick}){
+  const edit=(k,patch)=>setSession(s=>({...s,sets:{...s.sets,[k]:{...s.sets[k],...patch}}}));
+  const over=(n,v)=>setD(x=>{const o={...x.over};if(v)o[n]=v;else delete o[n];return{...x,over:o}});
+  const left=Math.max(0,Math.ceil((rest-tick)/1000)),f=factor(d);
+  return <><div className="sticky top-0 z-10 bg-[#0D0F14] py-2 flex flex-wrap gap-2 items-center"><span className="text-2xl font-extrabold">{mmss(Math.max(0,Math.floor((tick-session.start)/1000)))}</span><span className="text-sm">{session.date}</span>
+      <span className="flex-1 text-[#3B9DFF] font-semibold">{left?'Rest '+mmss(left):''}</span>{left>0&&<><Btn onClick={()=>setRest(r=>r+15000)}>+15s</Btn><Btn onClick={()=>setRest(0)}>Skip</Btn></>}
+      <Btn className="bg-[#10B981] text-black disabled:opacity-40" disabled={!Object.values(session.sets).some(s=>s.done)} onClick={finish}>Finish workout</Btn></div>
+    <Dragon d={d} live={Object.values(session.sets).filter(s=>s.done).reduce((a,s)=>a+s.reps,0)}/>
+    {session.plan.ex.map((e,x)=>{const t=target(d,e,at(session.date)),prev=lastSets(d.history,e.n),o=d.over[e.n];return <Card key={x}><h2 className="font-semibold">💪 {e.n}</h2><Moves name={e.n}/>
+      <p className="text-sm text-slate-400">{e.lo}–{e.hi} reps, rest {e.rest}s. Last time: {prev.length?prev.map(s=>s.reps).join(', ')+' reps':'none'}. Leave about 2 reps in reserve.</p>
+      <span className="inline-block text-xs my-2 px-2 py-1 rounded-full border border-[#FF6B00] text-[#FF6B00]">{t.badge}: {t.reps} reps{t.kg?', '+wt(d,t.kg):''}</span>
+      <label className="flex items-center gap-2 text-sm mb-2"><input type="checkbox" checked={!!o} onChange={()=>over(e.n,o?null:{reps:t.reps,kg:t.kg})}/>Override the automatic target</label>
+      {o&&<div className="flex gap-2 mb-2 text-sm items-center">Reps<input type="number" className={field+' w-20'} value={o.reps} onChange={v=>over(e.n,{...o,reps:+v.target.value})}/>{d.profile.unit}<input type="number" className={field+' w-24'} value={Math.round(o.kg*f*10)/10} onChange={v=>over(e.n,{...o,kg:+v.target.value/f})}/></div>}
+      {Array.from({length:e.sets},(_,i)=>{const k=x+'-'+i,s=session.sets[k]||{};return <div key={k} className="flex gap-2 items-center mb-2 text-sm"><span className="w-10">Set {i+1}</span>
+        <input aria-label="Reps" type="number" className={field+' flex-1'} disabled={s.done} placeholder={t.reps+' reps'} value={s.reps??''} onChange={v=>edit(k,{reps:v.target.value})}/>
+        <input aria-label={e.type==='Assisted'?'Assistance':'Weight'} type="number" className={field+' flex-1'} disabled={s.done} placeholder={wt(d,t.kg)+(e.type==='Assisted'?' assist':'')} value={s.w??''} onChange={v=>edit(k,{w:v.target.value})}/>
+        <button aria-label="Toggle set done" aria-pressed={!!s.done} className={'h-12 w-12 rounded-lg grid place-items-center border '+(s.done?'pop bg-[#10B981] text-black':'border-[#252A37]')} onClick={()=>{const reps=Math.floor(+(s.reps||t.reps));if(reps<1)return;edit(k,{done:!s.done,reps,kg:s.w?Math.max(0,+s.w/f):t.kg});setRest(s.done?0:Date.now()+e.rest*1000)}}><L.Check/></button></div>})}
+    </Card>})}<Btn className="w-full text-slate-400" onClick={discard}>Discard workout</Btn></>}
+
+function Builder({d,setD,close}){const [id,setId]=useState(d.plans[0].id),plan=d.plans.find(p=>p.id===id)||d.plans[0];
+  const change=patch=>setD(x=>({...x,plans:x.plans.map(p=>p.id===plan.id?{...p,...patch}:p)}));
+  const ex=(i,patch)=>change({ex:plan.ex.map((e,j)=>j===i?{...e,...patch}:e)});
+  const move=(i,by)=>{const a=[...plan.ex],j=i+by;if(a[j]){[a[i],a[j]]=[a[j],a[i]];change({ex:a})}};
+  const add=list=>{const n='p'+Date.now();setD(x=>({...x,plans:[...x.plans,{id:n,name:'New plan',ex:list}]}));setId(n)};
+  return <Modal title="Plan Builder" close={close}><div className="flex flex-wrap gap-2"><select className={field} value={plan.id} onChange={e=>setId(e.target.value)}>{d.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      <Btn onClick={()=>add([])}>New blank</Btn><Btn onClick={()=>add(plan.ex.map(e=>({...e})))}>Duplicate</Btn>{d.plans.length>1&&<Btn className="text-red-400" onClick={()=>{setD(x=>({...x,plans:x.plans.filter(p=>p.id!==plan.id),cal:Object.fromEntries(Object.entries(x.cal).filter(([,v])=>v!==plan.id))}));setId(d.plans.find(p=>p.id!==plan.id).id)}}>Delete plan</Btn>}</div>
+    <input aria-label="Plan name" className={field+' w-full'} value={plan.name} onChange={e=>change({name:e.target.value})}/>
+    {plan.ex.map((e,i)=><div key={i} className="border border-[#252A37] rounded-xl p-2 space-y-2"><div className="flex gap-2"><input aria-label="Exercise name" className={field+' flex-1'} value={e.n} onChange={v=>ex(i,{n:v.target.value})}/><select aria-label="Type" className={field} value={e.type} onChange={v=>ex(i,{type:v.target.value})}>{['Bodyweight','Weighted','Assisted'].map(t=><option key={t}>{t}</option>)}</select></div>
+      <div className="grid grid-cols-4 gap-2 text-xs">{[['sets','Sets'],['lo','Min reps'],['hi','Max reps'],['rest','Rest (s)']].map(([f,l])=><label key={f}>{l}<input type="number" min="1" className={field+' w-full'} value={e[f]} onChange={v=>ex(i,{[f]:Math.max(1,+v.target.value||1)})}/></label>)}</div>
+      <div className="flex gap-2"><Btn onClick={()=>move(i,-1)}>Up</Btn><Btn onClick={()=>move(i,1)}>Down</Btn><Btn className="text-red-400" onClick={()=>change({ex:plan.ex.filter((_,j)=>j!==i)})}>Remove</Btn></div></div>)}
+    <Btn className={cta} onClick={()=>change({ex:[...plan.ex,{n:'New exercise',sets:3,lo:8,hi:12,rest:90,type:'Bodyweight'}]})}>Add exercise</Btn></Modal>}
+
+function Calendar({d,setD,start}){const [sel,setSel]=useState(null),[cur,setCur]=useState('2027-01-01'),[view,setView]=useState('month'),[split,setSplit]=useState(['full','','full','','full','','']);
+  const done=new Set(d.history.map(h=>key(h.t))),c=at(cur),today=key(Date.now());
+  const days=(from,n)=>Array.from({length:n},(_,i)=>{const x=new Date(from);x.setDate(x.getDate()+i);return key(x)});
+  const month=m=>days(new Date(2027,m,1,12),new Date(2027,m+1,0).getDate()), pad=m=>(new Date(2027,m,1).getDay()+6)%7;
+  const cell=(k,big)=><button key={k} onClick={()=>setSel(k)} aria-label={k+' '+status(d,done,k)} className={'rounded '+COLOR[status(d,done,k)]+(big?' min-h-[64px] p-1 text-xs text-left':' h-4')}>{big&&<><b>{+k.slice(8)}</b><div className="truncate">{done.has(k)?'Completed':d.cal[k]==='rest'?'Rest':d.plans.find(p=>p.id===d.cal[k])?.name}</div></>}</button>;
+  const step=by=>{const x=at(cur);view==='month'?x.setMonth(x.getMonth()+by,1):x.setDate(x.getDate()+7*by);if(x.getFullYear()===2027)setCur(key(x))};
+  const bulk=()=>{if(!confirm('Replace the whole 2027 schedule with this split?'))return;setD(x=>({...x,cal:Object.fromEntries(days(new Date(2027,0,1,12),365).map(k=>[k,split[(at(k).getDay()+6)%7]||'rest']))}))};
+  const set=v=>setD(x=>{const cal={...x.cal};if(v)cal[sel]=v;else delete cal[sel];return{...x,cal}});
+  const monday=new Date(weekOf(c));
+  return <><h2 className="text-xl font-extrabold">📅 2027 training calendar</h2>
+    <div className="flex flex-wrap gap-3 text-xs">{['done','scheduled','rest','missed'].map(s=><span key={s} className={'px-2 py-1 rounded '+COLOR[s]}>{s==='done'?'completed':s}</span>)}</div>
+    <Card><h3 className="font-semibold mb-2">Bulk schedule every week</h3><div className="grid grid-cols-4 md:grid-cols-7 gap-2 text-xs">{'Mon Tue Wed Thu Fri Sat Sun'.split(' ').map((n,i)=><label key={n}>{n}<select className={field+' w-full'} value={split[i]} onChange={e=>setSplit(split.map((v,j)=>j===i?e.target.value:v))}><option value="">Rest</option>{d.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}</div><Btn className={cta+' mt-2'} onClick={bulk}>Apply to all of 2027</Btn></Card>
+    <Card><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{Array.from({length:12},(_,m)=><div key={m}><button className="text-sm font-semibold min-h-[32px]" onClick={()=>{setCur(month(m)[0]);setView('month')}}>{new Date(2027,m).toLocaleString('en',{month:'long'})}</button><div className="grid grid-cols-7 gap-0.5">{Array.from({length:pad(m)},(_,i)=><span key={i}/>)}{month(m).map(k=>cell(k))}</div></div>)}</div></Card>
+    <Card><div className="flex gap-2 items-center mb-2"><Btn aria-label="Previous" onClick={()=>step(-1)}>‹</Btn><b className="flex-1 text-center">{view==='month'?c.toLocaleString('en',{month:'long',year:'numeric'}):'Week of '+key(monday)}</b><Btn aria-label="Next" onClick={()=>step(1)}>›</Btn><Btn onClick={()=>setView(view==='month'?'week':'month')}>{view==='month'?'Week view':'Month view'}</Btn></div>
+      <div className="grid grid-cols-7 gap-1">{view==='month'?<>{Array.from({length:pad(c.getMonth())},(_,i)=><span key={i}/>)}{month(c.getMonth()).map(k=>cell(k,true))}</>:days(monday,7).map(k=>k.startsWith('2027')?cell(k,true):<span key={k}/>)}</div></Card>
+    {sel&&<Modal title={sel} close={()=>setSel(null)}><p>Status: {status(d,done,sel)}</p>
+      <label className="block">Scheduled<select className={field+' w-full'} value={d.cal[sel]||''} onChange={e=>set(e.target.value)}><option value="">Nothing</option><option value="rest">Rest day</option>{d.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      {d.cal[sel]&&<label className="block">Move to<input type="date" min="2027-01-01" max="2027-12-31" className={field+' w-full'} onChange={e=>{const to=e.target.value;if(!to.startsWith('2027')||to===sel)return;setD(x=>{const cal={...x.cal,[to]:x.cal[sel]};delete cal[sel];return{...x,cal}});setSel(to)}}/></label>}
+      {d.history.filter(h=>key(h.t)===sel).map((h,i)=><p key={i} className="text-sm">{setsOf(h).map(s=>`${s.n} ${s.reps}`).join(', ')}</p>)}
+      <Btn className={cta+' disabled:opacity-40'} disabled={sel>today} onClick={()=>start(sel)}>{sel>today?'Logging opens on this date':'Log a workout'}</Btn></Modal>}</>}
+
+function report(d){const p=d.profile,done=new Set(d.history.map(h=>key(h.t))),y=Object.keys(d.cal).concat([...done].filter(k=>!d.cal[k])).filter(k=>k.startsWith('2027')),count=s=>y.filter(k=>status(d,done,k)===s).length;
+  const all=d.history.flatMap(setsOf),names=[...new Set(all.map(s=>s.n))];
+  return[['Athlete',[`${p.name}, age ${p.age||'-'}, height ${p.height||'-'} cm`,`Body weight: ${p.start||'-'} → ${p.weight||'-'} ${p.unit}`,`Goal: ${p.goal}. Experience: ${p.level}`]],
+    ['2027 consistency',[`Completed ${count('done')}, scheduled ${count('scheduled')}, missed ${count('missed')}, rest days ${count('rest')}`]],
+    ['Totals (all logged history)',[`${d.history.length} workouts, ${all.reduce((a,s)=>a+s.reps,0)} reps, ${wt(d,all.reduce((a,s)=>a+s.kg*s.reps,0))} weight × reps (assisted sets count their assistance)`]],
+    ['Personal records',names.map(n=>{const s=all.filter(s=>s.n===n);return`${n}: ${Math.max(...s.map(s=>s.reps))} reps, ${wt(d,Math.max(...s.map(s=>s.kg)))}`})],
+    ['Next week’s targets',d.plans.flatMap(pl=>pl.ex.map(e=>{const t=target(d,e,Date.now()+7*DAY);return`${pl.name}, ${e.n}: ${t.badge} (${t.reps} reps, ${wt(d,t.kg)})`}))]]}
+async function save(name,text){const dl=await window.claude?.use?.('downloads');if(dl){try{await dl.save({filename:name,data:text})}catch{}return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function Export({d,close}){const r=report(d),q=v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+  const csv=()=>['date,exercise,set,reps,weight_kg',...d.history.flatMap(h=>{const n={};return setsOf(h).map(s=>[key(h.t),q(s.n),n[s.n]=(n[s.n]||0)+1,s.reps,s.kg].join(','))})].join('\n');
+  const sheet=<div><h1 className="text-2xl font-extrabold">Training report, {key(Date.now())}</h1>{r.map(([t,rows])=><div key={t}><h3 className="font-bold mt-3 border-b">{t}</h3>{rows.map((x,i)=><p key={i} className="text-sm">{x}</p>)}</div>)}</div>;
+  return <Modal title="Export progress report" close={close}><div className="flex flex-wrap gap-2"><Btn className="bg-[#FF6B00] text-black" onClick={()=>window.print()}>Print / Save as PDF</Btn>
+    <Btn onClick={()=>save('report.md',`# Training report, ${key(Date.now())}\n`+r.map(([t,rows])=>`\n## ${t}\n`+rows.map(x=>'- '+x).join('\n')).join('\n'))}>Markdown</Btn><Btn onClick={()=>save('log.csv',csv())}>CSV log</Btn><Btn onClick={()=>save('backup.json',JSON.stringify(d,null,2))}>JSON backup</Btn></div>{sheet}{ReactDOM.createPortal(sheet,document.getElementById('print'))}</Modal>}
+
+function Profile({d,setD,exp}){const p=d.profile,set=(k,v)=>setD(x=>({...x,profile:{...x.profile,[k]:v}}));
+  const units=u=>{if(u===p.unit)return;const m=u==='lbs'?2.20462:1/2.20462,c=v=>v?String(Math.round(v*m*10)/10):'';setD(x=>({...x,profile:{...p,unit:u,start:c(p.start),weight:c(p.weight)}}))};
+  const pick=(k,l,o,on)=><label>{l}<select className={field+' w-full'} value={p[k]} onChange={e=>on?on(e.target.value):set(k,e.target.value)}>{o.map(v=><option key={v}>{v}</option>)}</select></label>;
+  return <Card className="space-y-3"><h2 className="text-xl font-extrabold">🧑 Athlete profile</h2><div className="grid md:grid-cols-2 gap-3">
+    {[['name','Name or handle'],['age','Age'],['height','Height (cm)'],['start',`Starting weight (${p.unit})`],['weight',`Current weight (${p.unit})`]].map(([k,l])=><label key={k}>{l}<input type={k==='name'?'text':'number'} className={field+' w-full'} value={p[k]} onChange={e=>set(k,e.target.value)}/></label>)}
+    {pick('goal','Fitness goal',['Hypertrophy','Strength','Endurance','Fat Loss'])}{pick('level','Experience',['Beginner','Intermediate','Advanced'])}{pick('unit','Units',['kg','lbs'],units)}</div>
+    <Btn className={cta} onClick={exp}>Export Progress Report</Btn>
+    <label className="block text-sm">Restore a JSON backup<input type="file" accept=".json" className="block mt-1" onChange={async e=>{try{const s=JSON.parse(await e.target.files[0].text());if(!Array.isArray(s.history)||!s.rec)throw 0;setD({...BASE,...s})}catch{alert('That file isn’t a Challenger Arena backup.')}}}/></label>
+    <Btn className="text-red-400" onClick={()=>confirm('Delete all workout history, including samples?')&&setD(x=>({...x,history:[],xp:0,streak:0,last:0,over:{}}))}>Clear history and sample data</Btn></Card>}
+
+function Summary({r,d,close}){const [w,setW]=useState((r.before%1000)/10);useEffect(()=>{const t=setTimeout(()=>setW((d.xp%1000)/10),200);return()=>clearTimeout(t)},[]);
+  return <div className="fixed inset-0 z-30 bg-black/80 grid place-items-center p-4" role="dialog" aria-modal="true"><Card className="w-full max-w-sm space-y-3">
+    <h2 className="text-2xl font-extrabold">🎉 Workout complete</h2>
+    <p>{r.sets} sets, {r.total} total reps{r.kg?`, ${r.kg} kg added volume`:''}</p>
+    <p className="text-[#10B981] font-semibold">{r.prs.length?'New rep records: '+r.prs.join(', '):'No new records this time. Add 1 rep next session.'}</p>
+    <p className="text-3xl font-extrabold text-[#FF6B00]">+{r.gain} XP</p>
+    <div className="h-3 rounded bg-[#252A37] overflow-hidden"><div className="h-3 bg-[#FF6B00] transition-all duration-1000" style={{width:w+'%'}}/></div>
+    <p>Level {Math.floor(d.xp/1000)+1}. Arena rank #{r.oldRank} → #{rank(d)}</p>
+    <Btn className={cta} onClick={close}>Done</Btn></Card></div>}
+
+function Arena({d}){return <><h2 className="text-xl font-extrabold">🏆 Weekly XP Arena</h2>{board(d).map((p,i)=><Card key={p.n} className={'flex items-center gap-3 '+(p.n==='You'?'!border-[#FF6B00]':'')}>
+  <b className="w-6">{i+1}</b><div className="flex-1"><div className="font-semibold">{p.n}</div><div className="text-xs text-slate-400">{p.w}</div></div>
+  <div className="text-right"><div className="font-extrabold">{p.xp} XP</div><div className="text-xs text-[#FF6B00]">🔥 {p.s} days</div></div></Card>)}<p className="text-xs text-slate-400">Challengers are sample data.</p></>}
+
+function Progress({d,exp}){const names=[...new Set(d.history.flatMap(setsOf).map(s=>s.n))],[pick,setName]=useState('Push-Ups'),name=names.includes(pick)?pick:names[0];
+  const pts=[...d.history].sort((a,b)=>a.t-b.t).map(h=>Math.max(0,...setsOf(h).filter(s=>s.n===name).map(s=>s.reps))).filter(Boolean).slice(-16),max=Math.max(...pts,1);
+  const days=new Set(d.history.map(h=>key(h.t)));
+  return <><Btn className={cta} onClick={exp}>Export Progress Report</Btn><div className="flex flex-wrap gap-2">{names.map(n=><Btn key={n} onClick={()=>setName(n)} className={n===name?'bg-[#3B9DFF] text-black':'border border-[#252A37]'}>{n}</Btn>)}</div>
+    <Card><h2 className="font-semibold">Best reps per session</h2><div className="flex items-end gap-1 h-36 mt-3">{pts.map((v,i)=><div key={i} title={v+' reps'} className="flex-1 bg-[#3B9DFF] rounded-t" style={{height:v/max*100+'%'}}/>)}</div></Card>
+    <Card><h2 className="font-semibold mb-2">Consistency, last 12 weeks</h2><div className="grid grid-rows-7 grid-flow-col gap-1">{Array.from({length:84},(_,i)=>{const x=new Date(weekOf(Date.now()));x.setDate(x.getDate()-77+i);return <div key={i} title={key(x)} className={'h-4 rounded-sm '+(days.has(key(x))?'bg-[#10B981]':'bg-[#252A37]')}/>})}</div></Card></>}
+
+const Logo=()=><svg viewBox="0 0 48 48" className="w-12 h-12" role="img" aria-label="INFIT logo"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#FFB300"/><stop offset=".5" stopColor="#FF3D71"/><stop offset="1" stopColor="#7C3AED"/></linearGradient></defs><rect width="48" height="48" rx="13" fill="url(#lg)"/><path d="M27 5L12 27h10l-3 16 17-24H26z" fill="#fff"/></svg>;
+const QUOTES=['🔥 Show up today. Your future self is watching.','💪 One more clean rep beats a perfect plan.','🐉 Dragons grow one day at a time. So do you.','🏃 Slow is fine. Stopping for good is the only miss.','🌱 Small habits, big year.','🏆 Discipline today, pride tomorrow.','😴 Rest is training too.'];
+function useCloud(d,set){const [state,setState]=useState('loading'),u0=React.useRef(d.u||0),ref=React.useRef(null),chain=React.useRef(Promise.resolve());
+  useEffect(()=>{navigator.storage?.persist?.();let done=false;const timer=setTimeout(()=>setState(x=>x==='loading'?'device':x),10000);
+    (async()=>{try{const db=await window.claude?.use?.('db'),user=await window.claude?.use?.('user');if(!db||!user)throw 0;
+      const doc=db.doc('data/users/'+await user.id()+'/main'),snap=await doc.get();if(!snap.exists&&snap.metadata?.fromCache)throw 0;
+      if(snap.exists){const c=JSON.parse(snap.data().json);set(x=>(c.u||0)>=u0.current?{...BASE,...c}:x)}ref.current=doc;setState('cloud')}
+      catch{setState('device')}finally{clearTimeout(timer)}})()},[]);
+  useEffect(()=>{if(!ref.current||!d.u)return;const t=setTimeout(()=>{const json=JSON.stringify({...d,runs:(d.runs||[]).map(({pts,...r})=>r)});
+    chain.current=chain.current.then(()=>ref.current.set({json})).then(()=>setState('cloud'),()=>setState('error'))},1200);return()=>clearTimeout(t)},[d,state==='loading']);
+  return state}
+function App(){const [d,set]=useState(load),past=React.useRef([]),lastAt=React.useRef(0),setD=f=>set(x=>{if(Date.now()-lastAt.current>800)past.current=[...past.current.slice(-29),x];lastAt.current=Date.now();return{...(typeof f==='function'?f(x):f),u:Date.now()}}),undo=()=>{const p=past.current.pop();if(p){lastAt.current=0;set({...p,u:Date.now()})}},cloud=useCloud(d,set),[tab,setTab]=useState('Today'),[session,setSession]=useState(null),[rest,setRest]=useState(0),[result,setResult]=useState(null),[tick,setTick]=useState(Date.now()),[modal,setModal]=useState(null);
+  useEffect(()=>{const t=setInterval(()=>setTick(Date.now()),250);return()=>clearInterval(t)},[]);
+  useEffect(()=>{try{localStorage.setItem('arena',JSON.stringify(d))}catch{}},[d]);
+  const plan=d.plans.find(p=>p.id===d.cal[key(Date.now())])||d.plans[0];
+  const start=date=>{if(!session||(date&&date!==session.date)){if(session){setTab('Workout');return}const k=date||key(Date.now());setSession({start:Date.now(),date:k,plan:d.plans.find(p=>p.id===d.cal[k])||d.plans[0],sets:{}})}setTab('Workout')};
+  const end=()=>{setSession(null);setRest(0)};
+  const finish=()=>{const sets=session.plan.ex.flatMap((e,x)=>Array.from({length:e.sets},(_,i)=>session.sets[x+'-'+i]).filter(s=>s&&s.done).map(s=>({n:e.n,reps:s.reps,kg:s.kg})));
+    const reps={};sets.forEach(s=>reps[s.n]=Math.max(reps[s.n]||0,s.reps));
+    const prs=Object.keys(reps).filter(n=>reps[n]>Math.max(0,...d.history.flatMap(setsOf).filter(s=>s.n===n).map(s=>s.reps)));
+    const isToday=session.date===key(Date.now()),t=isToday?Date.now():+at(session.date),gain=100+sets.length*10+prs.length*50,gap=Math.round((at(session.date)-at(key(d.last)))/DAY);
+    setResult({gain,sets:sets.length,total:sets.reduce((a,s)=>a+s.reps,0),kg:Math.round(sets.reduce((a,s)=>a+s.kg*s.reps,0)),prs,before:d.xp,oldRank:rank(d)});
+    const over={...d.over};Object.keys(reps).forEach(n=>delete over[n]);
+    setD({...d,over,xp:d.xp+gain,history:[...d.history,{t,xp:gain,reps,sets}],...(isToday?{last:t,streak:gap<1?d.streak:gap<=3?d.streak+1:1,rec:{at:t,v:{Chest:45,Back:40,Legs:38,Shoulders:55,Arms:42}}}:{})});
+    end();setTab('Home')};
+  const tabs=[['Today',L.CheckSquare],['Schedule',L.CalendarDays],['Journal',L.BookOpen],['Plan',L.ClipboardList],['Home',L.Home],['Workout',L.Dumbbell],['Calendar',L.Calendar],['Arena',L.Users],['Progress',L.BarChart3],['Profile',L.User]];
+  return <div className="max-w-4xl mx-auto p-3 pb-24 space-y-3">
+    <header className="flex items-center gap-3"><Logo/><div className="flex-1"><h1 className="brand text-3xl leading-none">INFIT</h1><p className="text-xs text-slate-300">Train with your dragon 🐉</p></div><span className="text-xs text-right" aria-live="polite">{{loading:'⏳ Loading…',cloud:'☁️ Cloud saved',device:'📱 Saved on this device',error:'⚠️ Cloud save failed'}[cloud]}</span></header>
+    <p className="quote rounded-2xl p-3 font-bold">{QUOTES[new Date().getDay()]}</p>
+    {tab==='Today'&&<Today d={d} setD={setD}/>}
+    {tab==='Schedule'&&<Schedule d={d} setD={setD}/>}
+    {tab==='Plan'&&<Plan/>}
+    {tab==='Journal'&&<Journal d={d} setD={setD}/>}
+    {!d.names&&cloud!=='loading'&&<Names d={d} setD={setD}/>}
+    {tab==='Home'&&<Home d={d} setD={setD} plan={plan} start={start} active={!!session} build={()=>setModal('build')}/>}
+    {tab==='Workout'&&(session?<Logger {...{d,setD,session,setSession,rest,setRest,finish,tick}} discard={end}/>:<Card><p className="mb-3">No workout in progress.</p><Btn className={cta} onClick={()=>start()}>Start workout</Btn></Card>)}
+    {tab==='Calendar'&&<Calendar d={d} setD={setD} start={start}/>}
+    {tab==='Arena'&&<Arena d={d}/>}
+    {tab==='Progress'&&<Progress d={d} exp={()=>setModal('export')}/>}
+    {tab==='Profile'&&<Profile d={d} setD={setD} exp={()=>setModal('export')}/>}
+    {past.current.length>0&&<button onClick={undo} className="fixed right-3 bottom-20 z-20 rounded-full bg-white text-black font-bold px-4 py-3 shadow-lg">↩️ Undo</button>}
+    <nav className="fixed bottom-0 inset-x-0 z-20 bg-[#161A23] border-t border-[#252A37] flex overflow-x-auto md:justify-center">{tabs.map(([n,I])=><button key={n} onClick={()=>setTab(n)} className={'flex-1 min-w-[64px] max-w-28 h-16 grid place-items-center text-xs '+(tab===n?'text-[#FF6B00]':'text-slate-400')}><I/>{n}</button>)}</nav>
+    {modal==='build'&&<Builder d={d} setD={setD} close={()=>setModal(null)}/>}
+    {modal==='export'&&<Export d={d} close={()=>setModal(null)}/>}
+    {result&&<Summary r={result} d={d} close={()=>setResult(null)}/>}
+  </div>}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
